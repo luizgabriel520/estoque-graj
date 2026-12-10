@@ -1449,8 +1449,11 @@
             <button class="btn btn-primary btn-block" style="margin-bottom:0.6rem;" onclick="iniciarServico()">
                 🚀 Iniciar Serviço do Dia
             </button>
-            <button class="btn btn-outline btn-block" style="margin-bottom:1rem;display:none;" id="btnContinuarServico" onclick="continuarServicoAberto()">
+            <button class="btn btn-outline btn-block" style="margin-bottom:0.6rem;display:none;" id="btnContinuarServico" onclick="continuarServicoAberto()">
                 ↩️ Continuar serviço aberto
+            </button>
+            <button class="btn btn-accent btn-block" style="margin-bottom:1rem;display:none;" id="btnTrocarMilitarServico" onclick="trocarMilitarServico()">
+                🔄 Trocar militar do serviço
             </button>
 
             <hr style="border:none;border-top:1px solid var(--border);margin:1.5rem 0;">
@@ -1771,6 +1774,16 @@
                     </div>
                     <div id="adminServicoInfo" class="alert alert-info" style="display:none;"></div>
                     <div id="adminForceCloseBox" style="display:none;margin-bottom:1rem;">
+                        <div style="padding:0.75rem;background:#f6fbf7;border:1px dashed #0d5c2e;border-radius:8px;margin-bottom:0.75rem;">
+                            <p style="font-size:0.85rem;font-weight:600;margin:0 0 0.5rem;color:#0d5c2e;">🔄 Trocar militar do serviço (sem fechar)</p>
+                            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+                                <select id="adminSelectTrocarMilitar" class="form-control" style="flex:1;min-width:160px;">
+                                    <option value="">— Selecione o novo militar —</option>
+                                </select>
+                                <button type="button" class="btn btn-primary btn-sm" onclick="adminTrocarMilitarServico()">Trocar</button>
+                            </div>
+                            <p style="font-size:0.75rem;color:var(--text-muted);margin:0.4rem 0 0;">As vendas e o caixa do dia permanecem iguais; só muda o responsável.</p>
+                        </div>
                         <button class="btn btn-accent btn-block" onclick="adminForcarFechamento()">
                             🔒 Forçar fechamento do serviço aberto
                         </button>
@@ -3154,12 +3167,14 @@
         function updateWelcomeServiceAviso() {
             const aviso = document.getElementById('avisoServicoAberto');
             const btnC = document.getElementById('btnContinuarServico');
+            const btnTrocar = document.getElementById('btnTrocarMilitarServico');
             const welcome = document.getElementById('welcomeScreen');
             // Só mostra na tela de boas-vindas
             const naWelcome = welcome && (welcome.style.display !== 'none');
             if (!state.serviceOpen || !state.serviceMilitar) {
                 if (aviso) aviso.style.display = 'none';
                 if (btnC) btnC.style.display = 'none';
+                if (btnTrocar) btnTrocar.style.display = 'none';
                 return;
             }
             if (!naWelcome && welcome && welcome.style.display === 'none') {
@@ -3170,13 +3185,14 @@
                 aviso.innerHTML = '⚠️ Existe um serviço <strong>ABERTO</strong> por <strong>' +
                     escapeHtml(state.serviceMilitar) + '</strong>' +
                     (state.serviceStartedAt ? ' (desde ' + formatDate(state.serviceStartedAt) + ')' : '') +
-                    '. Feche-o antes de iniciar outro, ou continue como o mesmo militar.';
+                    '.<br><br>↩️ Continue como o mesmo militar, ou selecione outro e clique em <strong>Trocar militar do serviço</strong> (as vendas do dia são mantidas).';
             }
             if (btnC) {
                 btnC.style.display = 'block';
                 const sel = document.getElementById('inputMilitar');
                 if (sel) sel.value = state.serviceMilitar;
             }
+            if (btnTrocar) btnTrocar.style.display = 'block';
         }
 
         function applyRemoteState(data) {
@@ -3484,6 +3500,58 @@
             toast('Militar cadastrado: ' + nome);
         }
 
+        /**
+         * Troca o militar responsável pelo serviço já aberto.
+         * NÃO fecha o serviço, NÃO apaga vendas, NÃO zera estoque/caixa.
+         * Apenas atualiza quem está de serviço a partir de agora.
+         */
+        function trocarMilitarServico(nomeForcado) {
+            if (!state.serviceOpen) {
+                toast('Não há serviço aberto para trocar.', 'error');
+                return false;
+            }
+            const nome = (nomeForcado != null ? String(nomeForcado) : (document.getElementById('inputMilitar') || {}).value || '').trim();
+            if (!nome) {
+                toast('Selecione o militar que vai assumir o serviço.', 'error');
+                return false;
+            }
+            const atual = state.serviceMilitar || '';
+            if (atual === nome) {
+                // Mesmo nome: só continua
+                continuarServicoAberto();
+                return true;
+            }
+            const msg =
+                'Trocar militar do serviço aberto?\n\n' +
+                'De: ' + atual + '\n' +
+                'Para: ' + nome + '\n\n' +
+                '• As vendas e movimentações do dia SERÃO MANTIDAS.\n' +
+                '• O estoque e o caixa permanecem iguais.\n' +
+                '• Apenas o responsável pelo serviço muda.';
+            if (!confirm(msg)) {
+                return false;
+            }
+            const anterior = state.serviceMilitar;
+            state.serviceMilitar = nome;
+            state.lastMilitar = nome;
+            currentMilitar = nome;
+            // Não altera caixaAbertura nem movements — histórico permanece com quem registrou
+            registrarLogAdmin('Troca de militar do serviço', (anterior || '—') + ' → ' + nome + ' (vendas do dia preservadas)');
+            saveState();
+
+            document.getElementById('welcomeScreen').style.display = 'none';
+            document.getElementById('mainPanel').classList.add('active');
+            document.getElementById('headerActions').style.display = 'flex';
+            document.getElementById('militarNome').textContent = nome;
+            document.getElementById('adminBadge').style.display = 'none';
+            isAdmin = false;
+            updateHeaderDate();
+            renderAll();
+            if (typeof updateWelcomeServiceAviso === 'function') updateWelcomeServiceAviso();
+            toast('Militar do serviço alterado: ' + anterior + ' → ' + nome);
+            return true;
+        }
+
         function iniciarServico() {
             const nome = document.getElementById('inputMilitar').value.trim();
             if (!nome) {
@@ -3491,10 +3559,9 @@
                 return;
             }
 
-            // Bloqueia novo serviço se o anterior não foi fechado (exceto o mesmo militar continuando)
+            // Serviço já aberto: mesmo militar continua; militar diferente → troca (sem fechar)
             if (state.serviceOpen) {
                 if (state.serviceMilitar === nome) {
-                    // Mesmo militar: continua o serviço aberto
                     currentMilitar = nome;
                     document.getElementById('welcomeScreen').style.display = 'none';
                     document.getElementById('mainPanel').classList.add('active');
@@ -3507,10 +3574,8 @@
                     toast('Continuando serviço: ' + nome);
                     return;
                 }
-                const quem = state.serviceMilitar || 'outro militar';
-                const quando = state.serviceStartedAt ? formatDate(state.serviceStartedAt) : 'data desconhecida';
-                alert('⚠️ Serviço ainda aberto!\n\nAberto por: ' + quem + '\nInício: ' + quando + '\n\nÉ necessário FECHAR o serviço atual antes de iniciar outro.\nPeça ao militar do dia para fechar, ou use o Administrador.');
-                toast('Feche o serviço anterior antes de abrir outro.', 'error');
+                // Troca de militar sem fechar o serviço
+                trocarMilitarServico(nome);
                 return;
             }
 
@@ -3684,8 +3749,19 @@
                     info.className = 'alert alert-warning';
                     info.innerHTML = '🔓 Serviço <strong>ABERTO</strong> por <strong>' + escapeHtml(state.serviceMilitar || '—') + '</strong>' +
                         (state.serviceStartedAt ? ' desde ' + formatDate(state.serviceStartedAt) : '') +
-                        '. O próximo militar só poderá iniciar após o fechamento.';
+                        '.<br><br>É possível <strong>trocar o militar</strong> sem fechar o serviço (vendas do dia são mantidas). Use a tela inicial ou o botão abaixo.';
                     if (forceBox) forceBox.style.display = 'block';
+                    // Preenche select de troca de militar
+                    const selAdmin = document.getElementById('adminSelectTrocarMilitar');
+                    if (selAdmin) {
+                        const lista = garantirListaMilitaresServico();
+                        let html = '<option value="">— Selecione o novo militar —</option>';
+                        lista.forEach(function(n) {
+                            const selected = (n === state.serviceMilitar) ? ' selected' : '';
+                            html += '<option value="' + escapeHtml(n) + '"' + selected + '>' + escapeHtml(n) + '</option>';
+                        });
+                        selAdmin.innerHTML = html;
+                    }
                 } else {
                     info.style.display = 'block';
                     info.className = 'alert alert-success';
@@ -3693,6 +3769,38 @@
                     if (forceBox) forceBox.style.display = 'none';
                 }
             }
+
+            window.adminTrocarMilitarServico = function() {
+                if (!state.serviceOpen) {
+                    toast('Nenhum serviço aberto.', 'error');
+                    return;
+                }
+                const sel = document.getElementById('adminSelectTrocarMilitar');
+                const nome = sel ? String(sel.value || '').trim() : '';
+                if (!nome) {
+                    toast('Selecione o militar que vai assumir.', 'error');
+                    return;
+                }
+                if (nome === state.serviceMilitar) {
+                    toast('Este já é o militar do serviço.', 'error');
+                    return;
+                }
+                const anterior = state.serviceMilitar;
+                if (!confirm('Trocar militar do serviço?\n\nDe: ' + anterior + '\nPara: ' + nome + '\n\nVendas e caixa do dia serão mantidos.')) {
+                    return;
+                }
+                state.serviceMilitar = nome;
+                state.lastMilitar = nome;
+                // Se admin não está "logado" como militar, currentMilitar pode ficar como Admin
+                if (!isAdmin) currentMilitar = nome;
+                registrarLogAdmin('Troca de militar do serviço (admin)', (anterior || '—') + ' → ' + nome + ' (vendas do dia preservadas)');
+                saveState();
+                renderAdminVendas();
+                if (typeof updateWelcomeServiceAviso === 'function') updateWelcomeServiceAviso();
+                const badge = document.getElementById('militarNome');
+                if (badge && !isAdmin) badge.textContent = nome;
+                toast('Militar do serviço alterado: ' + anterior + ' → ' + nome);
+            };
 
             // defined once
             window.adminForcarFechamento = function() {
