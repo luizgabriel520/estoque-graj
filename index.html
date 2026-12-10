@@ -1005,6 +1005,31 @@
             .stat-card .value { font-size: 1.25rem; }
         }
 
+
+        .content-area {
+            flex: 1;
+            padding: 1.25rem 1.5rem 2rem;
+            max-width: 1600px;
+            width: 100%;
+            margin: 0 auto;
+            display: block !important;
+            visibility: visible !important;
+        }
+        .main-panel.active {
+            display: block !important;
+            visibility: visible !important;
+        }
+        .app-shell[style*="flex"] {
+            min-height: 100vh;
+        }
+        footer.footer {
+            text-align: center;
+            padding: 1rem;
+            color: var(--text-dim);
+            font-size: 0.8rem;
+            border-top: 1px solid var(--border);
+        }
+
         @media print {
             .sidebar, .mobile-topbar, .hero-actions, .no-print, .btn, .nav-item { display: none !important; }
             .app-main { margin-left: 0; }
@@ -1184,9 +1209,6 @@
             </div>
 
             <div class="content-area" id="contentArea">
-
->
-    </div>
 
     <!-- Main App -->
     <div class="container main-panel" id="mainPanel">
@@ -2958,7 +2980,12 @@
             const shell = document.getElementById('appShell');
             const welcome = document.getElementById('welcomeScreen');
             if (welcome) welcome.style.display = 'none';
-            if (shell) shell.style.display = 'flex';
+            if (shell) {
+                shell.style.display = 'flex';
+                shell.style.visibility = 'visible';
+            }
+            const footer = document.querySelector('footer.footer');
+            if (footer) footer.style.display = 'none';
             atualizarSaudacaoHero();
             const adminBadge = document.getElementById('adminBadge');
             const adminBadgeHero = document.getElementById('adminBadgeHero');
@@ -2983,6 +3010,8 @@
         function ocultarAppShell() {
             const shell = document.getElementById('appShell');
             if (shell) shell.style.display = 'none';
+            const footer = document.querySelector('footer.footer');
+            if (footer) footer.style.display = '';
             fecharSidebarMobile();
         }
 
@@ -3561,7 +3590,8 @@
             saveState();
 
             document.getElementById('welcomeScreen').style.display = 'none';
-            document.getElementById('mainPanel').classList.add('active');
+            const __mp2 = document.getElementById('mainPanel');
+            if (__mp2) { __mp2.classList.add('active'); __mp2.style.display = 'block'; }
             document.getElementById('headerActions').style.display = 'flex';
             setMilitarUI(nome);
             mostrarAppShell('militar');
@@ -3586,7 +3616,8 @@
                 if (state.serviceMilitar === nome) {
                     currentMilitar = nome;
                     document.getElementById('welcomeScreen').style.display = 'none';
-                    document.getElementById('mainPanel').classList.add('active');
+                    const __mp = document.getElementById('mainPanel');
+                    if (__mp) { __mp.classList.add('active'); __mp.style.display = 'block'; }
                     document.getElementById('headerActions').style.display = 'flex';
                     setMilitarUI(nome);
                     mostrarAppShell('militar');
@@ -3629,7 +3660,8 @@
             saveState();
 
             document.getElementById('welcomeScreen').style.display = 'none';
-            document.getElementById('mainPanel').classList.add('active');
+            const __mp2 = document.getElementById('mainPanel');
+            if (__mp2) { __mp2.classList.add('active'); __mp2.style.display = 'block'; }
             document.getElementById('headerActions').style.display = 'flex';
             setMilitarUI(nome);
             mostrarAppShell('militar');
@@ -3653,16 +3685,29 @@
             // Se já existe serviço aberto pelo mesmo fluxo (ex: recarregou a página)
             if (!state.serviceOpen || !state.serviceMilitar) return false;
             currentMilitar = state.serviceMilitar;
-            document.getElementById('inputMilitar').value = state.serviceMilitar;
-            document.getElementById('welcomeScreen').style.display = 'none';
-            document.getElementById('mainPanel').classList.add('active');
-            document.getElementById('headerActions').style.display = 'flex';
+            const sel = document.getElementById('inputMilitar');
+            if (sel) sel.value = state.serviceMilitar;
+            const welcome = document.getElementById('welcomeScreen');
+            if (welcome) welcome.style.display = 'none';
+            const main = document.getElementById('mainPanel');
+            if (main) {
+                main.classList.add('active');
+                main.style.display = 'block';
+            }
+            const admin = document.getElementById('adminPanel');
+            if (admin) {
+                admin.classList.remove('active');
+                admin.style.display = 'none';
+            }
+            const ha = document.getElementById('headerActions');
+            if (ha) ha.style.display = 'flex';
             setMilitarUI(state.serviceMilitar);
-            mostrarAppShell('militar');
-            document.getElementById('adminBadge').style.display = 'none';
             isAdmin = false;
-            updateHeaderDate();
-            renderAll();
+            const ab = document.getElementById('adminBadge');
+            if (ab) ab.style.display = 'none';
+            mostrarAppShell('militar');
+            try { updateHeaderDate(); } catch (e) {}
+            try { renderAll(); } catch (e) { console.error('renderAll', e); }
             toast('Serviço em andamento: ' + state.serviceMilitar);
             return true;
         }
